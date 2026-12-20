@@ -4,6 +4,7 @@ let suppressVolumeEchoUntil = 0;
 let lastBounds: { x: number; y: number; width: number; height: number } | null = null;
 let boundsPending = false;
 let boundsDeadline = 0;
+let initPromise: Promise<void> | null = null;
 const BOUNDS_MIN_INTERVAL_MS = 16;
 function sendBounds(rect: { x: number; y: number; width: number; height: number }) {
   lastBounds = rect;
@@ -113,31 +114,38 @@ export const usePlayer = create<PlayerState>((set, get) => ({
   },
   init: async () => {
     if (get().initialized) return;
-    try {
-      await ipc.playerInit();
-      set({ initialized: true });
-      const un1 = await ipc.onPlayerState((s) => {
-        if (s.paused !== undefined) set({ paused: s.paused });
-        if (s.buffering !== undefined) set({ buffering: s.buffering });
-        if (s.ended) set({ buffering: false });
-      });
-      const un2 = await ipc.onPlayerTime((t) => {
-        if (t.position !== undefined) set({ vodPosition: t.position });
-        if (t.duration !== undefined) set({ vodDuration: t.duration });
-      });
-      const un3 = await ipc.onPlayerVolume((v) => {
-        if (Date.now() >= suppressVolumeEchoUntil) set({ volume: v.volume });
-      });
-      const un4 = await ipc.onPlayerError((e) => {
-        set({ error: e.message, buffering: false });
-      });
-      void un1;
-      void un2;
-      void un3;
-      void un4;
-    } catch (e) {
-      set({ error: String(e) });
+    if (!initPromise) {
+      initPromise = (async () => {
+        try {
+          await ipc.playerInit();
+          set({ initialized: true });
+          const un1 = await ipc.onPlayerState((s) => {
+            if (s.paused !== undefined) set({ paused: s.paused });
+            if (s.buffering !== undefined) set({ buffering: s.buffering });
+            if (s.ended) set({ buffering: false });
+          });
+          const un2 = await ipc.onPlayerTime((t) => {
+            if (t.position !== undefined) set({ vodPosition: t.position });
+            if (t.duration !== undefined) set({ vodDuration: t.duration });
+          });
+          const un3 = await ipc.onPlayerVolume((v) => {
+            if (Date.now() >= suppressVolumeEchoUntil) set({ volume: v.volume });
+          });
+          const un4 = await ipc.onPlayerError((e) => {
+            set({ error: e.message, buffering: false });
+          });
+          void un1;
+          void un2;
+          void un3;
+          void un4;
+        } catch (e) {
+          set({ error: String(e) });
+        } finally {
+          initPromise = null;
+        }
+      })();
     }
+    await initPromise;
   },
   play: async (channel, quality) => {
     const current = get();

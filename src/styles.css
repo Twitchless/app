@@ -76,6 +76,11 @@ input, textarea { user-select: text; }
   background: var(--accent-hover);
 }
 
+.chat-line {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 28px;
+}
+
 .chat-emote {
   display: inline-block;
   vertical-align: middle;

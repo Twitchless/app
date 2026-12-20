@@ -129,7 +129,7 @@ export default function SettingsPage() {
         setRestartHint(`${label(which)} ${res.version} is downloaded — restart Twitchless to finish the update.`);
       }
       if (which === "mpv" && !usePlayer.getState().initialized) {
-        await ipc.playerInit().catch(() => {});
+        await usePlayer.getState().init();
       }
     } catch (e) {
       const message = String(e);

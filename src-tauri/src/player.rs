@@ -1025,7 +1025,8 @@ impl MpvPlayer {
             (lib.set_option_string)(handle, c"idle".as_ptr(), c"yes".as_ptr());
             (lib.set_option_string)(handle, c"hwdec".as_ptr(), if hw_accel { c"auto-safe" } else { c"no" }.as_ptr());
             (lib.set_option_string)(handle, c"cache".as_ptr(), c"yes".as_ptr());
-            (lib.set_option_string)(handle, c"demuxer-max-bytes".as_ptr(), c"64MiB".as_ptr());
+            (lib.set_option_string)(handle, c"demuxer-max-bytes".as_ptr(), c"16MiB".as_ptr());
+            (lib.set_option_string)(handle, c"demuxer-max-back-bytes".as_ptr(), c"0".as_ptr());
             (lib.set_option_string)(handle, c"hls-live-edge".as_ptr(), c"1".as_ptr());
             (lib.set_option_string)(handle, c"cache-pause-wait".as_ptr(), c"2".as_ptr());
             (lib.set_option_string)(handle, c"demuxer-readahead-secs".as_ptr(), c"10".as_ptr());
@@ -1056,6 +1057,13 @@ impl MpvPlayer {
         }
     }
     pub fn load(&self, url: &str, live: bool) -> AppResult<()> {
+        if live {
+            self.set_property("demuxer-max-bytes", "16MiB")?;
+            self.set_property("demuxer-max-back-bytes", "0")?;
+        } else {
+            self.set_property("demuxer-max-bytes", "64MiB")?;
+            self.set_property("demuxer-max-back-bytes", "24MiB")?;
+        }
         let url_c = CString::new(url).map_err(|e| AppError::Player(e.to_string()))?;
         let cmd = c"loadfile";
         let mode = if live { c"replace" } else { c"replace" };

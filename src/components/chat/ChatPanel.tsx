@@ -96,7 +96,7 @@ function renderText(text: string, emoteMap: Record<string, string>, stv: Set<str
     if (url) {
       if (buffer) { parts.push(buffer); buffer = ""; }
       const cls = stv.has(tk) ? "chat-emote stv" : "chat-emote";
-      parts.push(<img key={`e${idx++}`} src={url} alt={tk} title={tk} className={cls} decoding="async" />);
+      parts.push(<img key={`e${idx++}`} src={url} alt={tk} title={tk} className={cls} loading="lazy" decoding="async" />);
     } else {
       buffer += tk;
     }
@@ -118,7 +118,7 @@ function renderMessage(
       if (em.start > text.length || em.end > text.length) continue;
       if (em.start > cursor) parts2.push(...renderPlain(text.slice(cursor, em.start), `s${cursor}`));
       parts2.push(
-        <img key={`em${em.start}-${em.id}`} src={em.url} alt={em.token} title={em.token} className="chat-emote" decoding="async" />,
+        <img key={`em${em.start}-${em.id}`} src={em.url} alt={em.token} title={em.token} className="chat-emote" loading="lazy" decoding="async" />,
       );
       cursor = em.end;
     }
@@ -159,7 +159,9 @@ function hashColor(name: string): string {
   return `hsl(${hue} 65% 60%)`;
 }
 export default function ChatPanel({ channelLogin, channelDisplayName, channelId }: Props) {
-  const chat = useChat();
+  const loadEmotes = useChat((s) => s.loadEmotes);
+  const sendMessage = useChat((s) => s.send);
+  const reconnectChat = useChat((s) => s.reconnect);
   const navigate = useNavigate();
   const session = useAuth((s) => s.session);
   const [input, setInput] = useState("");
@@ -195,8 +197,8 @@ export default function ChatPanel({ channelLogin, channelDisplayName, channelId 
   const badges = useChat((s) => s.badges);
   const viewerEmotes = useChat((s) => s.viewerEmotes);
   useEffect(() => {
-    if (channelId) chat.loadEmotes(channelId);
-  }, [channelId]);
+    if (channelId) loadEmotes(channelId);
+  }, [channelId, loadEmotes]);
   useEffect(() => {
     if (!showChatSettings) return;
     const onDown = (e: MouseEvent) => {
@@ -239,7 +241,7 @@ export default function ChatPanel({ channelLogin, channelDisplayName, channelId 
       badges.find((x) => x.setId === setId && x.version === version) ??
       badges.find((x) => x.setId === setId && x.version === "1");
     if (!b) return null;
-    return <img src={b.imageUrl1x} title={b.title} className="mr-1 inline-block h-[18px] w-[18px] align-middle" alt="" />;
+    return <img src={b.imageUrl1x} title={b.title} className="mr-1 inline-block h-[18px] w-[18px] align-middle" alt="" loading="lazy" decoding="async" />;
   };
   const openClip = async (slug: string) => {
     try {
@@ -255,7 +257,7 @@ export default function ChatPanel({ channelLogin, channelDisplayName, channelId 
     const text = input.trim();
     if (!text) return;
     try {
-      await chat.send(text, replyTo);
+      await sendMessage(text, replyTo);
       setInput("");
       setReplyTo(null);
     } catch (e) {
@@ -267,7 +269,7 @@ export default function ChatPanel({ channelLogin, channelDisplayName, channelId 
     setReconnecting(true);
     setReconnectError("");
     try {
-      await chat.reconnect();
+      await reconnectChat();
     } catch (e) {
       setReconnectError(String(e));
     } finally {
@@ -420,7 +422,7 @@ export default function ChatPanel({ channelLogin, channelDisplayName, channelId 
         {lines.map((line) => {
           if (line.type === "usernotice") {
             return (
-              <div key={line.key} className="msg-highlight my-1 rounded p-1.5 text-xs">
+              <div key={line.key} className="msg-highlight chat-line my-1 rounded p-1.5 text-xs">
                 <span className="font-semibold text-[var(--accent)]">{line.systemMsg ?? line.kind}</span>
                 {line.text && <span> — {renderText(line.text, emoteMap, stvTokens)}</span>}
               </div>
@@ -430,7 +432,7 @@ export default function ChatPanel({ channelLogin, channelDisplayName, channelId 
           return (
             <div
               key={line.key}
-              className={`group relative line-fade break-words ${density.cls} ${rowPad} ${                line.highlighted ? "msg-highlight" : ""} ${line.firstMsg ? "first-msg" : ""} ${line.deleted ? "deleted-line" : ""}`}
+              className={`chat-line group relative line-fade break-words ${density.cls} ${rowPad} ${                line.highlighted ? "msg-highlight" : ""} ${line.firstMsg ? "first-msg" : ""} ${line.deleted ? "deleted-line" : ""}`}
               onDoubleClick={() => setReplyTo(line)}
             >
               {settings.chatTimestamps && (
