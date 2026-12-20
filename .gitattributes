@@ -1,0 +1,20 @@
+* text=auto
+
+*.rs text
+*.ts text
+*.tsx text
+*.json text
+*.md text
+*.css text
+*.html text
+*.toml text
+*.yml text
+
+src-tauri/windows/*.nsh text eol=crlf
+*.ps1 text eol=crlf
+
+*.png binary
+*.ico binary
+*.exe binary
+*.dll binary
+*.7z binary

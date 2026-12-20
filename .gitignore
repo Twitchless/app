@@ -1,0 +1,22 @@
+node_modules
+dist
+src-tauri/target
+src-tauri/target-gnu
+src-tauri/gen
+/Rustup/
+/MSVC C++/
+/.cloud-attachments/
+.freebuff/
+*.log
+.DS_Store
+Thumbs.db
+.env
+.env.*
+probe_tok.txt
+sl_out.json
+sl_err.txt
+/settings.json
+*.pem
+*.key
+*.p12
+*.pfx

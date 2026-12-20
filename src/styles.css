@@ -1,0 +1,178 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #0e0e10;
+  --bg-elev: #18181b;
+  --bg-hover: #26262c;
+  --text: #efeff1;
+  --text-dim: #adadb8;
+  --border: #2f2f35;
+  --accent: #9147ff;
+  --accent-hover: #772ce8;
+  --danger: #eb0400;
+  --live: #eb0400;
+}
+
+html[data-theme="light"] {
+  --bg: #f7f7f8;
+  --bg-elev: #ffffff;
+  --bg-hover: #efeff1;
+  --text: #0e0e10;
+  --text-dim: #53535f;
+  --border: #e0e0e4;
+  --accent: #9147ff;
+  --accent-hover: #772ce8;
+}
+
+html, body, #root {
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", Inter, system-ui, -apple-system, sans-serif;
+  user-select: none;
+}
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-dim); }
+
+input, textarea { user-select: text; }
+
+.range-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 26px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.range-slider::-webkit-slider-runnable-track {
+  height: 12px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--accent) var(--slider-pct, 0%),
+    var(--border) var(--slider-pct, 0%)
+  );
+}
+
+.range-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -5px;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.range-slider:hover::-webkit-slider-thumb {
+  background: var(--accent-hover);
+}
+
+.chat-emote {
+  display: inline-block;
+  vertical-align: middle;
+  margin: 0 2px -6px 2px;
+  height: 28px;
+}
+
+.chat-emote.stv {
+  height: 32px;
+  margin: 0 2px -8px 2px;
+}
+
+.msg-highlight {
+  background: rgba(145, 71, 255, 0.08);
+  border-left: 2px solid var(--accent);
+  padding-left: 6px;
+}
+
+.first-msg {
+  background: rgba(0, 255, 136, 0.06);
+}
+
+.deleted-line {
+  opacity: 0.45;
+  font-style: italic;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(2px); }
+  to { opacity: 1; transform: none; }
+}
+.line-fade { animation: fadeIn 0.15s ease-out; }
+
+@keyframes raidPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(1.4); }
+}
+
+.raid-pulse { animation: raidPulse 1.2s ease-in-out infinite; }
+
+@keyframes raidSlide {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+
+.raid-banner { animation: raidSlide 0.25s ease-out; }
+
+.boot-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  background: var(--bg-elev);
+  opacity: 1;
+  transition: opacity 0.35s ease;
+}
+
+.boot-splash-out {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.boot-logo {
+  width: 92px;
+  height: 92px;
+  object-fit: contain;
+  animation: bootPop 0.5s ease both;
+}
+
+.boot-bar {
+  width: 210px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--bg-hover);
+  overflow: hidden;
+}
+
+.boot-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+@keyframes bootPop {
+  from { opacity: 0; transform: scale(0.94); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+.spinner {
+  animation: spin 1s linear infinite;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+}
