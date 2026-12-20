@@ -15,7 +15,6 @@ npm run typecheck
 Before opening a pull request:
 
 - Run `npm run typecheck`.
-- Run `npm run strip-comments` if you changed files in `src/` or `src-tauri/src/`. The project does not keep comments in source files.
 - Keep build output, logs, and local settings out of the commit.
 
 ## Bug reports
