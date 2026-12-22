@@ -18,6 +18,7 @@ client, not the website in a window.
 - **Raid notifications:** a banner shows the raid and the app moves to the raided channel.
 - **Browsing:** Home, Following, Browse, search, and channel pages with bio, schedule, team, VODs and clips. Offline channels still show their page and chat.
 - **Simple sign in:** Twitch device code login. No password touches the app, and you stay logged in across restarts.
+- **Ad free viewing:** No ads on any channel regardless of subscription status.
 
 ## How it works
 
