@@ -14,6 +14,7 @@ const FONT_SIZES = [
   { key: "lg", label: "L", cls: "text-[15px] leading-[22px]" },
 ] as const;
 const MODERATION_OPTIONS = [
+  { key: "none", label: "Do nothing" },
   { key: "hide", label: "Remove" },
   { key: "dim", label: "Dim" },
   { key: "strike", label: "Strike" },
@@ -202,6 +203,10 @@ export default function ChatPanel({ channelLogin, channelDisplayName, channelId 
   const rowPad = settings.chatCompact ? "py-0.5" : "py-1";
   const modStyle = settings.chatModerationStyle ?? "strike";
   const profanityFilter = settings.chatProfanityFilter ?? false;
+  const deletedClass = (line: ChatLine) => {
+    if (!line.deleted || modStyle === "none") return "";
+    return modStyle === "strike" ? "deleted-line deleted-strike" : "deleted-line";
+  };
   const channel = channelLogin.toLowerCase();
   const lines = useChat((s) => s.byChannel[channel] ?? EMPTY_LINES);
   const raid = useRaids((s) => s.byChannel[channel]);
@@ -459,7 +464,7 @@ export default function ChatPanel({ channelLogin, channelDisplayName, channelId 
           return (
             <div
               key={line.key}
-              className={`chat-line group relative line-fade break-words ${density.cls} ${rowPad} ${                line.highlighted ? "msg-highlight" : ""} ${line.firstMsg ? "first-msg" : ""} ${line.deleted ? (modStyle === "strike" ? "deleted-line deleted-strike" : "deleted-line") : ""}`}
+              className={`chat-line group relative line-fade break-words ${density.cls} ${rowPad} ${                line.highlighted ? "msg-highlight" : ""} ${line.firstMsg ? "first-msg" : ""} ${deletedClass(line)}`}
               onDoubleClick={() => setReplyTo(line)}
             >
               {settings.chatTimestamps && (
@@ -663,12 +668,12 @@ export default function ChatPanel({ channelLogin, channelDisplayName, channelId 
               </label>
               <div className="mt-2 border-t border-[var(--border)] pt-2">
                 <div className="mb-1 text-[var(--text-dim)]">Deleted messages</div>
-                <div className="flex gap-1">
+                <div className="grid grid-cols-2 gap-1">
                   {MODERATION_OPTIONS.map((o) => (
                     <button
                       key={o.key}
                       onClick={() => void update({ chatModerationStyle: o.key })}
-                      className={`h-6 flex-1 rounded border text-[11px] ${                        modStyle === o.key
+                      className={`h-6 rounded border text-[11px] ${                        modStyle === o.key
                           ? "border-[var(--accent)] bg-[var(--accent)] text-white"
                           : "border-[var(--border)] hover:bg-[var(--bg-hover)]"}`}
                     >

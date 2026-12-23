@@ -186,7 +186,7 @@ export interface Settings {
   followingSort: FollowingSort;
 }
 export type ChatFontSize = "sm" | "md" | "lg";
-export type ChatModerationStyle = "hide" | "dim" | "strike";
+export type ChatModerationStyle = "none" | "hide" | "dim" | "strike";
 export type FollowingSort = "viewers-desc" | "viewers-asc" | "followed-desc" | "followed-asc";
 export interface QualityInfo {
   name: string;
