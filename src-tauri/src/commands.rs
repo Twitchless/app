@@ -233,9 +233,6 @@ pub async fn fetch_streams(limit: i64, cursor: Option<String>) -> AppResult<Valu
 }
 #[tauri::command]
 pub async fn fetch_top_games(limit: i64, cursor: Option<String>) -> AppResult<Value> {
-    if super::auth::has_stored_session() {
-        return helix::top_games(limit, cursor.as_deref()).await;
-    }
     gql::top_games(limit, cursor.as_deref()).await
 }
 #[tauri::command]

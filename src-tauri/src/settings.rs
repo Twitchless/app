@@ -43,6 +43,10 @@ pub struct Settings {
     pub chat_timestamps: bool,
     #[serde(alias = "chat_compact")]
     pub chat_compact: bool,
+    #[serde(alias = "chat_moderation_style")]
+    pub chat_moderation_style: String,
+    #[serde(alias = "chat_profanity_filter")]
+    pub chat_profanity_filter: bool,
     #[serde(alias = "chat_width")]
     pub chat_width: u32,
     #[serde(alias = "following_sort")]
@@ -68,6 +72,8 @@ impl Default for Settings {
             chat_font_size: "md".into(),
             chat_timestamps: false,
             chat_compact: false,
+            chat_moderation_style: "strike".into(),
+            chat_profanity_filter: false,
             chat_width: 340,
             following_sort: "viewers-desc".into(),
         }

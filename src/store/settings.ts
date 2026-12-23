@@ -18,6 +18,8 @@ const DEFAULTS: Settings = {
   chatFontSize: "md",
   chatTimestamps: false,
   chatCompact: false,
+  chatModerationStyle: "strike",
+  chatProfanityFilter: false,
   chatWidth: 340,
   followingSort: "viewers-desc",
 };

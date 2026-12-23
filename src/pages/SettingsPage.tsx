@@ -20,6 +20,28 @@ const STEP_LABELS: Record<string, string> = {
   extract: "Extracting",
   done: "Finishing",
 };
+const QUALITY_OPTIONS = [
+  ["source", "Source (best)"],
+  ["1080p60", "1080p60"],
+  ["720p60", "720p60"],
+  ["480p30", "480p30"],
+  ["360p30", "360p30"],
+  ["160p30", "160p30"],
+  ["audio_only", "Audio only"],
+] as const;
+const QUALITY_ALIASES: Record<string, string> = {
+  "1440p": "source",
+  "1440p60": "source",
+  "1080p": "1080p60",
+  "936p": "720p60",
+  "936p60": "720p60",
+  "720p": "720p60",
+  "720p30": "720p60",
+  "480p": "480p30",
+  "360p": "360p30",
+  "160p": "160p30",
+  audio: "audio_only",
+};
 export default function SettingsPage() {
   const { settings, update } = useSettings();
   const { session, logout } = useAuth();
@@ -322,12 +344,12 @@ export default function SettingsPage() {
         <label className="flex items-center justify-between">
           <span className="text-sm">Default quality</span>
           <select
-            value={settings.defaultQuality}
+            value={QUALITY_ALIASES[settings.defaultQuality] ?? settings.defaultQuality}
             onChange={(e) => update({ defaultQuality: e.target.value })}
             className="rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-sm"
           >
-            {["source", "1080p60", "1080p", "936p60", "720p60", "720p", "480p", "360p", "160p", "audio_only"].map((q) => (
-              <option key={q} value={q}>{q}</option>
+            {QUALITY_OPTIONS.map(([q, label]) => (
+              <option key={q} value={q}>{label}</option>
             ))}
           </select>
         </label>
@@ -556,7 +578,7 @@ export default function SettingsPage() {
             <span className="text-[11px] text-[var(--text-dim)]">{hasWebToken ? "Saved" : "Not set"}</span>
           </div>
           <p className="text-xs text-[var(--text-dim)]">
-            Optional. Unlocks 1440p live streams. Stored in Windows Credential Manager.
+            Optional. Unlocks 1440p live streams. Set the default quality to Source to get 1440p. Stored in Windows Credential Manager.
           </p>
           <div className="flex gap-2">
             <input

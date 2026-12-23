@@ -111,7 +111,18 @@ export interface RaidEvent {
   viewers?: number;
 }
 export interface ChatMessage {
-  type: "message" | "usernotice" | "join" | "part" | "notice" | "roomstate" | "whisper" | "ping" | "pong";
+  type:
+    | "message"
+    | "usernotice"
+    | "join"
+    | "part"
+    | "notice"
+    | "roomstate"
+    | "whisper"
+    | "ping"
+    | "pong"
+    | "clearmsg"
+    | "clearchat";
   channel?: string;
   user?: string;
   displayName?: string;
@@ -130,6 +141,7 @@ export interface ChatMessage {
   highlighted?: boolean;
   from?: string;
   raid?: RaidNotice | null;
+  duration?: number;
 }
 export interface BadgeDef {
   setId: string;
@@ -168,10 +180,13 @@ export interface Settings {
   chatFontSize: ChatFontSize;
   chatTimestamps: boolean;
   chatCompact: boolean;
+  chatModerationStyle: ChatModerationStyle;
+  chatProfanityFilter: boolean;
   chatWidth: number;
   followingSort: FollowingSort;
 }
 export type ChatFontSize = "sm" | "md" | "lg";
+export type ChatModerationStyle = "hide" | "dim" | "strike";
 export type FollowingSort = "viewers-desc" | "viewers-asc" | "followed-desc" | "followed-asc";
 export interface QualityInfo {
   name: string;

@@ -82,6 +82,76 @@ const GQL_ATTEMPTS: u32 = 2;
 fn retry_delay(attempt: u32) -> std::time::Duration {
     std::time::Duration::from_millis(250 * u64::from(attempt.pow(2)))
 }
+async fn send_gql(
+    client_id: &str,
+    device: &str,
+    token: Option<&str>,
+    body: &str,
+) -> Result<(u16, String), String> {
+    #[cfg(target_os = "windows")]
+    {
+        let curl = std::env::var("SystemRoot")
+            .ok()
+            .map(|root| format!("{root}\\System32\\curl.exe"))
+            .filter(|path| std::path::Path::new(path).exists())
+            .unwrap_or_else(|| "curl.exe".to_string());
+        let mut cmd = tokio::process::Command::new(curl);
+        cmd.args([
+            "-sS",
+            "--max-time",
+            "15",
+            "-X",
+            "POST",
+            GQL_URL,
+            "-w",
+            "\n%{http_code}",
+            "-H",
+            &format!("Client-ID: {client_id}"),
+            "-H",
+            "Content-Type: application/json",
+            "-H",
+            &format!("X-Device-Id: {device}"),
+            "-H",
+            &format!("Client-Session-Id: {}", session_id()),
+        ]);
+        if let Some(token) = token {
+            cmd.args(["-H", &format!("Authorization: OAuth {token}")]);
+        }
+        cmd.args(["--data-binary", body]);
+        cmd.creation_flags(0x0800_0000);
+        let out = cmd
+            .output()
+            .await
+            .map_err(|e| format!("gql curl: {e}"))?;
+        if !out.status.success() {
+            let detail = String::from_utf8_lossy(&out.stderr);
+            return Err(format!("gql curl: {}", detail.trim()));
+        }
+        let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+        let (resp, code) = stdout
+            .rsplit_once('\n')
+            .ok_or_else(|| "gql curl: missing status".to_string())?;
+        let code = code.trim().parse::<u16>().unwrap_or(0);
+        Ok((code, resp.to_string()))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let mut req = http()
+            .post(GQL_URL)
+            .header("Client-ID", client_id)
+            .header("X-Device-Id", device)
+            .header("Client-Session-Id", session_id())
+            .header("Content-Type", "application/json")
+            .body(body.to_string());
+        if let Some(token) = token {
+            req = req.header("Authorization", format!("OAuth {token}"));
+        }
+        let resp = req.send().await.map_err(|e| e.to_string())?;
+        let status = resp.status().as_u16();
+        let text = resp.text().await.unwrap_or_default();
+        Ok((status, text))
+    }
+}
 async fn post(query: &str, variables: Option<Value>) -> AppResult<Value> {
     let token = user_token();
     let client_id = if token.is_some() {
@@ -90,21 +160,14 @@ async fn post(query: &str, variables: Option<Value>) -> AppResult<Value> {
         WEB_CLIENT_ID.to_string()
     };
     let body = GqlRequest { query, variables };
+    let body_str = serde_json::to_string(&body)
+        .map_err(|e| AppError::Network(format!("gql: {e}")))?;
     let mut device = device_id();
     let mut device_refreshed = false;
     let mut attempt = 0;
     loop {
         attempt += 1;
-        let mut req = http()
-            .post(GQL_URL)
-            .header("Client-ID", &client_id)
-            .header("X-Device-Id", &device)
-            .header("Client-Session-Id", session_id())
-            .json(&body);
-        if let Some(token) = &token {
-            req = req.header("Authorization", format!("OAuth {token}"));
-        }
-        let resp = match req.send().await {
+        let (status, text) = match send_gql(&client_id, &device, token.as_deref(), &body_str).await {
             Ok(resp) => resp,
             Err(e) => {
                 if attempt < GQL_ATTEMPTS {
@@ -115,20 +178,16 @@ async fn post(query: &str, variables: Option<Value>) -> AppResult<Value> {
                 return Err(AppError::Network(format!("gql: {e}")));
             }
         };
-        let status = resp.status();
-        let text = resp.text().await.unwrap_or_default();
         let json: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
-        if !status.is_success() {
-            let transient = status.is_server_error()
-                || status == reqwest::StatusCode::TOO_MANY_REQUESTS
-                || status == reqwest::StatusCode::REQUEST_TIMEOUT;
+        if !(200..300).contains(&status) {
+            let transient = status >= 500 || status == 429 || status == 408;
             if transient && attempt < GQL_ATTEMPTS {
-                log::warn!("gql: {status} — retrying");
+                log::warn!("gql: HTTP {status} — retrying");
                 tokio::time::sleep(retry_delay(attempt)).await;
                 continue;
             }
             let detail: String = text.chars().take(300).collect();
-            return Err(AppError::Network(format!("gql: {status} {detail}")));
+            return Err(AppError::Network(format!("gql: HTTP {status} {detail}")));
         }
         if json.is_null() {
             if attempt < GQL_ATTEMPTS {
@@ -195,20 +254,13 @@ async fn post_ops(ops: &[GqlRequest<'_>]) -> AppResult<Value> {
     } else {
         WEB_CLIENT_ID.to_string()
     };
+    let body_str = serde_json::to_string(ops)
+        .map_err(|e| AppError::Network(format!("gql batch: {e}")))?;
     let mut device = device_id();
     let mut attempt = 0;
     loop {
         attempt += 1;
-        let mut req = http()
-            .post(GQL_URL)
-            .header("Client-ID", &client_id)
-            .header("X-Device-Id", &device)
-            .header("Client-Session-Id", session_id())
-            .json(ops);
-        if let Some(token) = &token {
-            req = req.header("Authorization", format!("OAuth {token}"));
-        }
-        let resp = match req.send().await {
+        let (status, text) = match send_gql(&client_id, &device, token.as_deref(), &body_str).await {
             Ok(resp) => resp,
             Err(e) => {
                 if attempt < GQL_ATTEMPTS {
@@ -219,10 +271,9 @@ async fn post_ops(ops: &[GqlRequest<'_>]) -> AppResult<Value> {
                 return Err(AppError::Network(format!("gql batch: {e}")));
             }
         };
-        let status = resp.status();
-        let json: Value = resp.json().await.unwrap_or(Value::Null);
-        if !status.is_success() {
-            return Err(AppError::Network(format!("gql batch: {status}")));
+        let json: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+        if !(200..300).contains(&status) {
+            return Err(AppError::Network(format!("gql batch: HTTP {status}")));
         }
         let unusable = json
             .as_array()
@@ -542,6 +593,11 @@ pub async fn streams(limit: i64, cursor: Option<&str>) -> AppResult<Value> {
 }
 pub async fn top_games(limit: i64, cursor: Option<&str>) -> AppResult<Value> {
     let data = post(Q_TOP_GAMES, Some(json!({ "limit": limit, "cursor": cursor }))).await?;
+    if data["games"].is_null() {
+        return Err(AppError::Network(
+            "gql: Twitch did not return categories — try again".into(),
+        ));
+    }
     let edges = data["games"]["edges"].as_array().cloned().unwrap_or_default();
     let items: Vec<Value> = edges
         .iter()

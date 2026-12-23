@@ -41,10 +41,18 @@ let chatUnlisten: (() => void) | null = null;
 const MAX_LINES = 200;
 const MAX_CHANNEL_HISTORY = 8;
 const FLUSH_MS = 100;
+type ModEvent = { kind: "delete"; msgId: string } | { kind: "user"; user: string } | { kind: "clear" };
 let pendingBatches: Record<string, ChatLine[]> = {};
+let pendingMods: Record<string, ModEvent[]> = {};
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 function enqueueLine(line: ChatLine, chan: string) {
   (pendingBatches[chan] ??= []).push(line);
+  if (flushTimer === null) {
+    flushTimer = setTimeout(flushBatches, FLUSH_MS);
+  }
+}
+function enqueueMod(chan: string, ev: ModEvent) {
+  (pendingMods[chan] ??= []).push(ev);
   if (flushTimer === null) {
     flushTimer = setTimeout(flushBatches, FLUSH_MS);
   }
@@ -53,14 +61,38 @@ function flushBatches() {
   flushTimer = null;
   const batches = pendingBatches;
   pendingBatches = {};
-  if (Object.keys(batches).length === 0) return;
-  setBatchedLines(batches);
+  const mods = pendingMods;
+  pendingMods = {};
+  if (Object.keys(batches).length === 0 && Object.keys(mods).length === 0) return;
+  setBatchedLines(batches, mods);
 }
-function setBatchedLines(batches: Record<string, ChatLine[]>) {
+function markDeleted(lines: ChatLine[], mods: ModEvent[]): ChatLine[] {
+  let out = lines;
+  for (const mod of mods) {
+    if (mod.kind === "clear") {
+      if (!out.some((l) => !l.deleted)) continue;
+      out = out.map((l) => (l.deleted ? l : { ...l, deleted: true }));
+    } else if (mod.kind === "delete") {
+      if (!out.some((l) => l.msgId === mod.msgId && !l.deleted)) continue;
+      out = out.map((l) => (l.msgId === mod.msgId && !l.deleted ? { ...l, deleted: true } : l));
+    } else {
+      const user = mod.user.toLowerCase();
+      if (!out.some((l) => (l.user ?? "").toLowerCase() === user && !l.deleted)) continue;
+      out = out.map((l) =>
+        (l.user ?? "").toLowerCase() === user && !l.deleted ? { ...l, deleted: true } : l,
+      );
+    }
+  }
+  return out;
+}
+function setBatchedLines(batches: Record<string, ChatLine[]>, mods: Record<string, ModEvent[]> = {}) {
   const st = useChat.getState();
   const byChannel = { ...st.byChannel };
   for (const [chan, incoming] of Object.entries(batches)) {
     byChannel[chan] = (byChannel[chan] ?? []).concat(incoming).slice(-MAX_LINES);
+  }
+  for (const [chan, events] of Object.entries(mods)) {
+    if (byChannel[chan]) byChannel[chan] = markDeleted(byChannel[chan], events);
   }
   const trimmed = trimChannels(byChannel, st.activeChannel);
   const active = st.activeChannel;
@@ -116,6 +148,18 @@ export const useChat = create<ChatState>((set, get) => ({
             useRaids.getState().clear(msg.user ?? "");
           }
         }
+        if (msg.type === "clearmsg") {
+          const chan = (msg.channel ?? "").toLowerCase();
+          if (chan && msg.msgId) enqueueMod(chan, { kind: "delete", msgId: msg.msgId });
+          return;
+        }
+        if (msg.type === "clearchat") {
+          const chan = (msg.channel ?? "").toLowerCase();
+          if (!chan) return;
+          if (msg.kind === "clear") enqueueMod(chan, { kind: "clear" });
+          else if (msg.user) enqueueMod(chan, { kind: "user", user: msg.user });
+          return;
+        }
         if (msg.type !== "message" && msg.type !== "usernotice" && msg.type !== "whisper" && msg.type !== "notice") {
           return;
         }
@@ -142,6 +186,7 @@ export const useChat = create<ChatState>((set, get) => ({
         flushTimer = null;
       }
       pendingBatches = {};
+      pendingMods = {};
       set({ connected: false, lines: [], byChannel: {}, activeChannel: null });
     }
   },
@@ -170,7 +215,9 @@ export const useChat = create<ChatState>((set, get) => ({
       flushTimer = null;
       const batches = pendingBatches;
       pendingBatches = {};
-      setBatchedLines(batches);
+      const mods = pendingMods;
+      pendingMods = {};
+      setBatchedLines(batches, mods);
     }
     set((s) => {
       const byChannel = trimChannels({ ...s.byChannel }, active);

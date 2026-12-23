@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { RefreshCw, Search, Settings2, Smile, Send, X } from "lucide-react";
 import { useSettings } from "../../store/settings";
@@ -13,6 +13,16 @@ const FONT_SIZES = [
   { key: "md", label: "M", cls: "text-sm leading-5" },
   { key: "lg", label: "L", cls: "text-[15px] leading-[22px]" },
 ] as const;
+const MODERATION_OPTIONS = [
+  { key: "hide", label: "Remove" },
+  { key: "dim", label: "Dim" },
+  { key: "strike", label: "Strike" },
+] as const;
+const PROFANITY_RE =
+  /\b(?:fuck\w*|shit\w*|bitch\w*|cunt\w*|asshole\w*|bastard\w*|puss(?:y|ies)\w*|whore\w*|slut\w*|nigg(?:er|a)s?|faggot\w*|retard\w*|dumbass\w*|motherfuck\w*|bullshit\w*|dick(?:s|head\w*)?|cock(?:s)?|twat\w*|wanker\w*|bollocks\w*)\b/gi;
+function maskProfanity(text: string): string {
+  return text.replace(PROFANITY_RE, (m) => "*".repeat(m.length));
+}
 function clock(ts: number): string {
   const d = new Date(ts);
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -108,11 +118,13 @@ function renderMessage(
   line: ChatLine,
   emoteMap: Record<string, string>,
   stv: Set<string>,
+  filterProfanity: boolean,
 ): React.ReactNode[] {
+  const raw = line.text ?? "";
+  const text = filterProfanity ? maskProfanity(raw) : raw;
   if (line.emotes && line.emotes.length > 0) {
     const parts2: React.ReactNode[] = [];
     let cursor = 0;
-    const text = line.text ?? "";
     const sorted = [...line.emotes].sort((a, b) => a.start - b.start);
     for (const em of sorted) {
       if (em.start > text.length || em.end > text.length) continue;
@@ -125,7 +137,7 @@ function renderMessage(
     if (cursor < text.length) parts2.push(...renderPlain(text.slice(cursor), `s${cursor}`));
     return parts2;
   }
-  return renderText(line.text ?? "", emoteMap, stv);
+  return renderText(text, emoteMap, stv);
 }
 const MENTION_RE = /(^|\s)@([A-Za-z0-9_]{3,25})/g;
 function renderPlain(text: string, keyBase: string): React.ReactNode[] {
@@ -188,6 +200,8 @@ export default function ChatPanel({ channelLogin, channelDisplayName, channelId 
   const update = useSettings((s) => s.update);
   const density = FONT_SIZES.find((f) => f.key === settings.chatFontSize) ?? FONT_SIZES[1];
   const rowPad = settings.chatCompact ? "py-0.5" : "py-1";
+  const modStyle = settings.chatModerationStyle ?? "strike";
+  const profanityFilter = settings.chatProfanityFilter ?? false;
   const channel = channelLogin.toLowerCase();
   const lines = useChat((s) => s.byChannel[channel] ?? EMPTY_LINES);
   const raid = useRaids((s) => s.byChannel[channel]);
@@ -227,14 +241,26 @@ export default function ChatPanel({ channelLogin, channelDisplayName, channelId 
     () => Object.keys(pickerEmotes).sort((a, b) => a.localeCompare(b)),
     [pickerEmotes],
   );
-  useEffect(() => {
+  const lastScrollTopRef = useRef(0);
+  useLayoutEffect(() => {
     const el = listRef.current;
-    if (el && atBottom) el.scrollTop = el.scrollHeight;
+    if (el && atBottom) {
+      el.scrollTop = el.scrollHeight;
+      lastScrollTopRef.current = el.scrollTop;
+    }
   }, [lines, atBottom]);
   const onScroll = () => {
     const el = listRef.current;
     if (!el) return;
-    setAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight < 40);
+    const top = el.scrollTop;
+    const prev = lastScrollTopRef.current;
+    lastScrollTopRef.current = top;
+    const nearBottom = el.scrollHeight - top - el.clientHeight < 40;
+    if (nearBottom) {
+      if (!atBottom) setAtBottom(true);
+    } else if (top < prev) {
+      setAtBottom(false);
+    }
   };
   const badgeImg = (setId: string, version: string) => {
     const b =
@@ -420,6 +446,7 @@ export default function ChatPanel({ channelLogin, channelDisplayName, channelId 
           </div>
         )}
         {lines.map((line) => {
+          if (line.deleted && modStyle === "hide") return null;
           if (line.type === "usernotice") {
             return (
               <div key={line.key} className="msg-highlight chat-line my-1 rounded p-1.5 text-xs">
@@ -432,7 +459,7 @@ export default function ChatPanel({ channelLogin, channelDisplayName, channelId 
           return (
             <div
               key={line.key}
-              className={`chat-line group relative line-fade break-words ${density.cls} ${rowPad} ${                line.highlighted ? "msg-highlight" : ""} ${line.firstMsg ? "first-msg" : ""} ${line.deleted ? "deleted-line" : ""}`}
+              className={`chat-line group relative line-fade break-words ${density.cls} ${rowPad} ${                line.highlighted ? "msg-highlight" : ""} ${line.firstMsg ? "first-msg" : ""} ${line.deleted ? (modStyle === "strike" ? "deleted-line deleted-strike" : "deleted-line") : ""}`}
               onDoubleClick={() => setReplyTo(line)}
             >
               {settings.chatTimestamps && (
@@ -456,7 +483,7 @@ export default function ChatPanel({ channelLogin, channelDisplayName, channelId 
                 {line.displayName ?? line.user}
               </span>
               <span className="text-[var(--text-dim)]">: </span>
-              <span>{renderMessage(line, emoteMap, stvTokens)}</span>
+              <span>{renderMessage(line, emoteMap, stvTokens, profanityFilter)}</span>
             </div>
           );
         })}
@@ -465,7 +492,11 @@ export default function ChatPanel({ channelLogin, channelDisplayName, channelId 
         <button
           onClick={() => {
             const el = listRef.current;
-            if (el) { el.scrollTop = el.scrollHeight; setAtBottom(true); }
+            if (el) {
+              el.scrollTop = el.scrollHeight;
+              lastScrollTopRef.current = el.scrollTop;
+              setAtBottom(true);
+            }
           }}
           className="mx-3 mb-1 rounded border border-[var(--border)] py-1 text-xs text-[var(--text-dim)] hover:bg-[var(--bg-hover)]"
         >
@@ -594,7 +625,7 @@ export default function ChatPanel({ channelLogin, channelDisplayName, channelId 
             <Settings2 size={14} />
           </button>
           {showChatSettings && (
-            <div className="absolute bottom-full right-0 z-40 mb-2 w-60 rounded-md border border-[var(--border)] bg-[var(--bg)] p-3 text-xs shadow-xl">
+            <div className="absolute bottom-full right-0 z-40 mb-2 w-64 rounded-md border border-[var(--border)] bg-[var(--bg)] p-3 text-xs shadow-xl">
               <div className="mb-2 font-semibold">Chat density</div>
               <div className="mb-3 flex items-center justify-between gap-2">
                 <span className="text-[var(--text-dim)]">Text size</span>
@@ -627,6 +658,31 @@ export default function ChatPanel({ channelLogin, channelDisplayName, channelId 
                   type="checkbox"
                   checked={settings.chatCompact}
                   onChange={(e) => void update({ chatCompact: e.target.checked })}
+                  className="h-4 w-4 accent-[var(--accent)]"
+                />
+              </label>
+              <div className="mt-2 border-t border-[var(--border)] pt-2">
+                <div className="mb-1 text-[var(--text-dim)]">Deleted messages</div>
+                <div className="flex gap-1">
+                  {MODERATION_OPTIONS.map((o) => (
+                    <button
+                      key={o.key}
+                      onClick={() => void update({ chatModerationStyle: o.key })}
+                      className={`h-6 flex-1 rounded border text-[11px] ${                        modStyle === o.key
+                          ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                          : "border-[var(--border)] hover:bg-[var(--bg-hover)]"}`}
+                    >
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <label className="mt-2 flex items-center justify-between gap-2 border-t border-[var(--border)] pt-2">
+                <span className="text-[var(--text-dim)]">Profanity filter</span>
+                <input
+                  type="checkbox"
+                  checked={profanityFilter}
+                  onChange={(e) => void update({ chatProfanityFilter: e.target.checked })}
                   className="h-4 w-4 accent-[var(--accent)]"
                 />
               </label>

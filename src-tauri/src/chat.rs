@@ -177,6 +177,37 @@ fn translate(msg: ServerMessage) -> Option<Value> {
                 "raid": raid,
             }))
         }
+        ServerMessage::ClearMsg(cm) => Some(json!({
+            "type": "clearmsg",
+            "channel": cm.channel_login,
+            "msgId": cm.message_id,
+            "user": cm.sender_login,
+            "text": cm.message_text,
+        })),
+        ServerMessage::ClearChat(cc) => match &cc.action {
+            twitch_irc::message::ClearChatAction::UserTimedOut {
+                user_login,
+                timeout_length,
+                ..
+            } => Some(json!({
+                "type": "clearchat",
+                "channel": cc.channel_login,
+                "kind": "timeout",
+                "user": user_login,
+                "duration": timeout_length.as_secs(),
+            })),
+            twitch_irc::message::ClearChatAction::UserBanned { user_login, .. } => Some(json!({
+                "type": "clearchat",
+                "channel": cc.channel_login,
+                "kind": "ban",
+                "user": user_login,
+            })),
+            twitch_irc::message::ClearChatAction::ChatCleared => Some(json!({
+                "type": "clearchat",
+                "channel": cc.channel_login,
+                "kind": "clear",
+            })),
+        },
         ServerMessage::Join(j) => Some(json!({ "type": "join", "channel": j.channel_login })),
         ServerMessage::Part(p) => Some(json!({ "type": "part", "channel": p.channel_login })),
         ServerMessage::Notice(n) => Some(json!({

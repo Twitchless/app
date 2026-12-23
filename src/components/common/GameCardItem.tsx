@@ -25,7 +25,7 @@ export default function GameCardItem({ id, name, viewers, boxArt }: Props) {
       </div>
       <div className="mt-2">
         <div className="truncate text-sm font-semibold">{name}</div>
-        {viewers !== undefined && (
+        {typeof viewers === "number" && viewers > 0 && (
           <div className="text-sm text-[var(--text-dim)]">{fmt(viewers)} viewers</div>
         )}
       </div>

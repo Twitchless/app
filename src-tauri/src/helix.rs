@@ -464,38 +464,6 @@ pub async fn chat_emotes(channel_id: &str) -> AppResult<Vec<HelixEmote>> {
     }
     Ok(out)
 }
-pub async fn top_games(limit: i64, cursor: Option<&str>) -> AppResult<Value> {
-    let first = limit.clamp(1, 100).to_string();
-    let mut q: Vec<(&str, &str)> = vec![("first", first.as_str())];
-    if let Some(c) = cursor {
-        if !c.is_empty() {
-            q.push(("after", c));
-        }
-    }
-    let json = get_auth("games/top", &q).await?;
-    let raw: Vec<Value> = json["data"].as_array().cloned().unwrap_or_default();
-    let names: Vec<String> = raw
-        .iter()
-        .filter_map(|g| g["name"].as_str().map(|s| s.to_string()))
-        .collect();
-    let counts: std::collections::HashMap<String, i64> = enrich(super::gql::game_viewer_counts(&names))
-        .await
-        .and_then(|value| serde_json::from_value(value).ok())
-        .unwrap_or_default();
-    let items: Vec<Value> = raw
-        .iter()
-        .map(|g| {
-            let name = g["name"].as_str().unwrap_or_default();
-            json!({
-                "id": g["id"], "name": g["name"],
-                "viewers": counts.get(name).cloned().map(|c| json!(c)).unwrap_or(Value::Null),
-                "boxArt": box_art(&g["box_art_url"]),
-            })
-        })
-        .collect();
-    let next = json["pagination"]["cursor"].as_str().map(|c| json!(c));
-    Ok(json!({ "items": items, "cursor": next }))
-}
 pub async fn streams(limit: i64, cursor: Option<&str>) -> AppResult<Value> {
     let first = limit.clamp(1, 100).to_string();
     let mut q: Vec<(&str, &str)> = vec![("first", first.as_str())];

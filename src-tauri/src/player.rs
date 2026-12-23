@@ -327,10 +327,39 @@ fn parse_streamlink_out(out: std::process::Output) -> AppResult<String> {
     Ok(url)
 }
 fn map_quality(q: Option<String>) -> String {
-    match q.as_deref() {
+    match q.as_deref().map(|s| s.trim()) {
         None | Some("") | Some("source") => "best".into(),
+        Some("160p") => "160p30".into(),
+        Some("360p") => "360p30".into(),
+        Some("480p") => "480p30".into(),
+        Some("720p") => "720p60".into(),
+        Some("936p") => "936p60".into(),
+        Some("1080p") => "1080p60".into(),
+        Some("1440p") | Some("1440p60") => "best".into(),
+        Some("audio") => "audio_only".into(),
         Some(other) => other.into(),
     }
+}
+fn quality_candidates(q: &str) -> Vec<String> {
+    let list: &[&str] = match q {
+        "160p" | "160p30" => &["160p30", "160p"],
+        "360p" | "360p30" => &["360p30", "360p"],
+        "480p" | "480p30" => &["480p30", "480p"],
+        "720p" | "720p30" => &["720p30", "720p"],
+        "720p60" => &["720p60", "720p"],
+        "936p" | "936p60" => &["936p60", "936p"],
+        "1080p" | "1080p60" => &["1080p60", "1080p"],
+        "best" => &["best"],
+        _ => &[],
+    };
+    if list.is_empty() {
+        vec![q.to_string()]
+    } else {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+}
+fn is_missing_quality(e: &AppError) -> bool {
+    e.to_string().contains("could not be found")
 }
 fn run_streamlink(args: &[&str]) -> AppResult<String> {
     let exe = find_streamlink();
@@ -347,29 +376,43 @@ fn run_streamlink(args: &[&str]) -> AppResult<String> {
     parse_streamlink_out(out)
 }
 fn run_streamlink_quality(url: &str, quality: &str, plugin_args: &[&str]) -> AppResult<(String, Option<String>)> {
-    let requested: &str = quality;
-    let mut args: Vec<&str> = plugin_args.to_vec();
-    args.push("--stream-url");
-    args.push(url);
-    args.push(requested);
-    match run_streamlink(&args) {
-        Ok(u) => Ok((u, None)),
-        Err(e) => {
-            let missing = requested != "best" && e.to_string().contains("could not be found");
-            if !missing {
-                return Err(e);
-            }
-            let mut args: Vec<&str> = plugin_args.to_vec();
-            args.push("--stream-url");
-            args.push(url);
-            args.push("best");
-            run_streamlink(&args).map(|u| (u, Some("best".into())))
+    let mut missing = false;
+    for cand in quality_candidates(quality) {
+        let mut args: Vec<&str> = plugin_args.to_vec();
+        args.push("--stream-url");
+        args.push(url);
+        args.push(&cand);
+        match run_streamlink(&args) {
+            Ok(u) => return Ok((u, None)),
+            Err(e) if is_missing_quality(&e) => missing = true,
+            Err(e) => return Err(e),
         }
+    }
+    if missing && quality != "best" {
+        let mut args: Vec<&str> = plugin_args.to_vec();
+        args.push("--stream-url");
+        args.push(url);
+        args.push("best");
+        run_streamlink(&args).map(|u| (u, Some("best".into())))
+    } else {
+        Err(AppError::Player(format!(
+            "streamlink: quality '{quality}' could not be found"
+        )))
     }
 }
 fn with_retry<T>(f: impl Fn() -> AppResult<T>) -> AppResult<T> {
     match f() {
         Ok(u) => Ok(u),
+        Err(first) => {
+            std::thread::sleep(std::time::Duration::from_millis(800));
+            f().map_err(|_| first)
+        }
+    }
+}
+fn with_retry_live<T>(f: impl Fn() -> AppResult<T>) -> AppResult<T> {
+    match f() {
+        Ok(u) => Ok(u),
+        Err(first) if is_missing_quality(&first) => Err(first),
         Err(first) => {
             std::thread::sleep(std::time::Duration::from_millis(800));
             f().map_err(|_| first)
@@ -558,15 +601,23 @@ fn web_token() -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 fn spawn_live_quality(url: &str, quality: &str, token: Option<&str>) -> AppResult<LiveSource> {
-    match with_retry(|| spawn_external_server(url, quality, token)) {
-        Ok(source) => Ok(source),
-        Err(e) if quality != "best" && e.to_string().contains("could not be found") => {
-            spawn_external_server(url, "best", token).map(|mut source| {
-                source.fell_back = Some("best".into());
-                source
-            })
+    let mut missing = false;
+    for cand in quality_candidates(quality) {
+        match with_retry_live(|| spawn_external_server(url, &cand, token)) {
+            Ok(source) => return Ok(source),
+            Err(e) if is_missing_quality(&e) => missing = true,
+            Err(e) => return Err(e),
         }
-        Err(e) => Err(e),
+    }
+    if missing && quality != "best" {
+        spawn_external_server(url, "best", token).map(|mut source| {
+            source.fell_back = Some("best".into());
+            source
+        })
+    } else {
+        Err(AppError::Player(format!(
+            "streamlink: quality '{quality}' could not be found"
+        )))
     }
 }
 pub fn resolve_stream(channel: &str, quality: Option<String>) -> AppResult<LiveSource> {
