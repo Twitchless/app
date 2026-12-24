@@ -16,7 +16,7 @@ client, not the website in a window.
 - **Performance panel:** resolution, frame rate, display refresh rate, codec, bitrate, delay and dropped frames.
 - **Full chat:** Twitch, 7TV, BetterTTV and FrankerFaceZ emotes, badges, replies, an emote picker, chat density settings and clickable links.
 - **Raid notifications:** a banner shows the raid and the app moves to the raided channel.
-- **Browsing:** Home, Following, Browse, search, and channel pages with bio, schedule, team and VODs. Offline channels still show their page and chat. Clip links open in your browser.
+- **Browsing:** Home, Following, Browse, search, and channel pages with bio, VODs, and channel links. Offline channels still show their page and chat. Clip links open in your browser.
 - **Simple sign in:** Twitch device code login. No password touches the app, and you stay logged in across restarts.
 - **Ad free viewing:** No ads on any channel regardless of subscription status.
 
