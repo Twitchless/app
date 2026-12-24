@@ -22,3 +22,35 @@ export function loadFollowed(limit = 100): Promise<Paged<FollowedChannel>> {
     });
   return inflight;
 }
+
+export async function loadFollowedChannels(
+  loggedIn: boolean,
+  localFollows: string[],
+): Promise<FollowedChannel[]> {
+  const twitchRes = loggedIn
+    ? await loadFollowed(100).catch(() => ({ items: [] as FollowedChannel[] }))
+    : { items: [] as FollowedChannel[] };
+  const merged: FollowedChannel[] = [...twitchRes.items];
+  const have = new Set(merged.map((m) => m.login.toLowerCase()));
+  const missing = localFollows.filter((l) => !have.has(l.toLowerCase()));
+  if (missing.length > 0) {
+    const infos = await Promise.all(
+      missing.map((l) =>
+        ipc
+          .fetchChannel(l)
+          .then((c) => ({
+            id: c.id,
+            login: c.login,
+            displayName: c.displayName,
+            avatar: c.avatar,
+            followedAt: null,
+            live: !!c.live,
+            stream: c.stream ?? null,
+          }))
+          .catch(() => null),
+      ),
+    );
+    merged.push(...(infos.filter(Boolean) as FollowedChannel[]));
+  }
+  return merged;
+}

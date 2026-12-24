@@ -233,7 +233,15 @@ pub async fn fetch_streams(limit: i64, cursor: Option<String>) -> AppResult<Valu
 }
 #[tauri::command]
 pub async fn fetch_top_games(limit: i64, cursor: Option<String>) -> AppResult<Value> {
-    gql::top_games(limit, cursor.as_deref()).await
+    if auth::has_stored_session() {
+        match helix::top_games(limit, cursor.as_deref()).await {
+            Ok(page) => return Ok(page),
+            Err(e) if cursor.is_some() => return Err(e),
+            Err(e) => log::warn!("helix top games failed ({e}) — falling back to gql"),
+        }
+        return gql::top_games(limit, None).await;
+    }
+    gql::top_games(limit, None).await
 }
 #[tauri::command]
 pub async fn fetch_game_streams(game: String, limit: i64, cursor: Option<String>) -> AppResult<Value> {

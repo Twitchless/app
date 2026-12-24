@@ -22,6 +22,7 @@ const DEFAULTS: Settings = {
   chatProfanityFilter: false,
   chatWidth: 340,
   followingSort: "viewers-desc",
+  categorySort: "viewers-desc",
 };
 interface SettingsState {
   settings: Settings;

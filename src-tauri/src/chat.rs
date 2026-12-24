@@ -143,7 +143,7 @@ fn translate(msg: ServerMessage) -> Option<Value> {
                 "msgId": pm.message_id,
                 "isAction": pm.is_action,
                 "replyParentMsgId": pm.reply_parent.as_ref().map(|r| r.message_id.clone()),
-                "replyParentUser": pm.reply_parent.as_ref().map(|r| r.reply_parent_user.name.clone()),
+                "replyParentUser": pm.reply_parent.as_ref().map(|r| r.reply_parent_user.login.clone()),
                 "replyParentText": pm.reply_parent.as_ref().map(|r| r.message_text.clone()),
                 "firstMsg": pm.source.tags.0.get("first-msg").map(|v| v == "1").unwrap_or(false),
                 "highlighted": pm.source.tags.0.get("msg-id").map(|v| v == "highlighted-message").unwrap_or(false),

@@ -49,11 +49,6 @@ function splitTrailingPunctuation(url: string): { url: string; tail: string } {
   }
   return { url: url.slice(0, end), tail: url.slice(end) };
 }
-const CLIP_URL_RE = /^https?:\/\/(?:www\.|m\.)?(?:clips\.twitch\.tv|twitch\.tv\/[^/?#]+\/clip)\/([A-Za-z0-9_-]+)/i;
-function clipSlug(url: string): string | null {
-  const m = url.match(CLIP_URL_RE);
-  return m ? m[1] : null;
-}
 function linkify(text: string, keyBase: string): React.ReactNode[] {
   if (!text) return [];
   const parts: React.ReactNode[] = [];
@@ -65,21 +60,15 @@ function linkify(text: string, keyBase: string): React.ReactNode[] {
     const { url, tail } = splitTrailingPunctuation(m[0]);
     if (url) {
       const href = url.startsWith("www.") ? `https://${url}` : url;
-      const slug = clipSlug(href);
       parts.push(
         <a
           key={`${keyBase}-l${idx++}`}
-          href={slug ? `#/clip/${slug}` : href}
-          data-clip={slug ?? undefined}
-          onClick={
-            slug
-              ? undefined
-              : (e) => {
-                  e.preventDefault();
-                  void ipc.openExternal(href).catch(() => {});
-                }
-          }
-          title={slug ? "Open this clip in Twitchless" : href}
+          href={href}
+          onClick={(e) => {
+            e.preventDefault();
+            void ipc.openExternal(href).catch(() => {});
+          }}
+          title={href}
           className="break-all text-[var(--accent)] underline hover:text-[var(--accent-hover)]"
         >
           {url}
@@ -274,16 +263,6 @@ export default function ChatPanel({ channelLogin, channelDisplayName, channelId 
     if (!b) return null;
     return <img src={b.imageUrl1x} title={b.title} className="mr-1 inline-block h-[18px] w-[18px] align-middle" alt="" loading="lazy" decoding="async" />;
   };
-  const openClip = async (slug: string) => {
-    try {
-      const c = await ipc.fetchClip(slug);
-      if (!c.broadcasterLogin) throw new Error("clip has no channel");
-      navigate(`/channel/${c.broadcasterLogin}?clip=${c.slug}`);
-    } catch (err) {
-      console.error("open clip failed", err);
-      navigate(`/clip/${slug}`);
-    }
-  };
   const send = async () => {
     const text = input.trim();
     if (!text) return;
@@ -436,12 +415,6 @@ export default function ChatPanel({ channelLogin, channelDisplayName, channelId 
             if (login) setUserCard({ login, x: e.clientX, y: e.clientY });
             return;
           }
-          const c = (e.target as HTMLElement).closest("[data-clip]");
-          if (c) {
-            e.preventDefault();
-            const slug = c.getAttribute("data-clip");
-            if (slug) void openClip(slug);
-          }
         }}
         className="min-h-0 flex-1 overflow-y-auto px-3 py-2"
       >
@@ -461,10 +434,13 @@ export default function ChatPanel({ channelLogin, channelDisplayName, channelId 
             );
           }
           const nameColor = line.color && line.color !== "" ? line.color : hashColor(line.user ?? "");
+          const myLogin = (session?.userLogin ?? "").toLowerCase();
+          const replyToMe =
+            !!myLogin && (line.replyParentUser ?? "").toLowerCase() === myLogin;
           return (
             <div
               key={line.key}
-              className={`chat-line group relative line-fade break-words ${density.cls} ${rowPad} ${                line.highlighted ? "msg-highlight" : ""} ${line.firstMsg ? "first-msg" : ""} ${deletedClass(line)}`}
+              className={`chat-line group relative line-fade break-words ${density.cls} ${rowPad} ${                line.highlighted ? "msg-highlight" : ""} ${replyToMe ? "reply-highlight" : ""} ${line.firstMsg ? "first-msg" : ""} ${deletedClass(line)}`}
               onDoubleClick={() => setReplyTo(line)}
             >
               {settings.chatTimestamps && (

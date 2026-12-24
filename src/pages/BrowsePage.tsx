@@ -26,7 +26,7 @@ export default function BrowsePage() {
       setPageError(null);
     }
     try {
-      const res = await ipc.fetchTopGames(30, cursor);
+      const res = await ipc.fetchTopGames(cursor ? 30 : 100, cursor);
       setItems((prev) => (replace ? res.items : [...prev, ...res.items]));
       setCursor(res.cursor ?? null);
       cursorRef.current = res.cursor ?? null;

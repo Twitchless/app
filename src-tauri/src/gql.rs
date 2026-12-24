@@ -591,8 +591,9 @@ pub async fn streams(limit: i64, cursor: Option<&str>) -> AppResult<Value> {
     let next = edges.last().and_then(|e| e["cursor"].as_str()).map(|c| json!(c));
     Ok(json!({ "items": items, "cursor": next }))
 }
-pub async fn top_games(limit: i64, cursor: Option<&str>) -> AppResult<Value> {
-    let data = post(Q_TOP_GAMES, Some(json!({ "limit": limit, "cursor": cursor }))).await?;
+pub async fn top_games(limit: i64, _cursor: Option<&str>) -> AppResult<Value> {
+    let limit = limit.clamp(1, 100);
+    let data = post(Q_TOP_GAMES, Some(json!({ "limit": limit, "cursor": Value::Null }))).await?;
     if data["games"].is_null() {
         return Err(AppError::Network(
             "gql: Twitch did not return categories — try again".into(),
@@ -606,8 +607,7 @@ pub async fn top_games(limit: i64, cursor: Option<&str>) -> AppResult<Value> {
             "viewers": e["node"]["viewersCount"], "boxArt": e["node"]["boxArtURL"],
         }))
         .collect();
-    let next = edges.last().and_then(|e| e["cursor"].as_str()).map(|c| json!(c));
-    Ok(json!({ "items": items, "cursor": next }))
+    Ok(json!({ "items": items, "cursor": Value::Null }))
 }
 pub async fn game_streams(game: &str, limit: i64, cursor: Option<&str>) -> AppResult<Value> {
     let data = post(

@@ -51,6 +51,8 @@ pub struct Settings {
     pub chat_width: u32,
     #[serde(alias = "following_sort")]
     pub following_sort: String,
+    #[serde(alias = "category_sort")]
+    pub category_sort: String,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -76,6 +78,7 @@ impl Default for Settings {
             chat_profanity_filter: false,
             chat_width: 340,
             following_sort: "viewers-desc".into(),
+            category_sort: "viewers-desc".into(),
         }
     }
 }

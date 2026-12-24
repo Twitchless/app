@@ -1,15 +1,28 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
+import SortMenu from "../components/common/SortMenu";
 import StreamCard from "../components/common/StreamCard";
 import { Spinner, ErrorBox } from "../components/common/Spinner";
 import { ipc } from "../ipc";
+import { loadFollowedChannels } from "../lib/followed";
 import { useAuth } from "../store/auth";
-import type { GameCard, Stream } from "../types";
+import { useSettings } from "../store/settings";
+import type { CategorySort, FollowedChannel, GameCard, Stream } from "../types";
+const SORT_OPTIONS: { key: CategorySort; label: string }[] = [
+  { key: "viewers-desc", label: "Viewers — high to low" },
+  { key: "followed-first", label: "Followed first" },
+];
+function normalizeSort(value: unknown): CategorySort {
+  return SORT_OPTIONS.some((o) => o.key === value) ? (value as CategorySort) : "viewers-desc";
+}
 export default function GamePage() {
   const { name } = useParams<{ name: string }>();
   const loggedIn = useAuth((s) => s.session?.loggedIn);
+  const settings = useSettings((s) => s.settings);
+  const updateSettings = useSettings((s) => s.update);
   const [meta, setMeta] = useState<GameCard | null>(null);
   const [items, setItems] = useState<Stream[]>([]);
+  const [followed, setFollowed] = useState<FollowedChannel[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -51,6 +64,17 @@ export default function GamePage() {
     if (name) load(decodeURIComponent(name), null, true);
   }, [name, load]);
   useEffect(() => {
+    let cancelled = false;
+    loadFollowedChannels(Boolean(loggedIn), settings.localFollows ?? [])
+      .then((list) => {
+        if (!cancelled) setFollowed(list);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [loggedIn, settings.localFollows]);
+  useEffect(() => {
     const el = sentinelRef.current;
     if (!el || !name) return;
     const obs = new IntersectionObserver(
@@ -69,9 +93,50 @@ export default function GamePage() {
     obs.observe(el);
     return () => obs.disconnect();
   }, [name, load, cursor, items.length]);
+  const sort = normalizeSort(settings.categorySort);
+  const decodedName = name ? decodeURIComponent(name) : "";
+  const gameLabel = meta?.name ?? decodedName;
+  const sorted = useMemo(() => {
+    const list = [...items];
+    const followedLogins = new Set(followed.map((f) => f.login.toLowerCase()));
+    if (sort === "followed-first") {
+      const target = gameLabel.toLowerCase();
+      list.push(
+        ...followed
+          .filter(
+            (f) =>
+              f.live &&
+              f.stream &&
+              (f.stream.game ?? "").toLowerCase() === target &&
+              !list.some((s) => s.broadcasterLogin.toLowerCase() === f.login.toLowerCase()),
+          )
+          .map((f) => ({
+            id: f.stream!.id,
+            title: f.stream!.title,
+            viewers: f.stream!.viewers,
+            startedAt: f.stream!.startedAt,
+            preview: f.stream!.preview,
+            game: f.stream!.game,
+            broadcasterLogin: f.login,
+            broadcasterName: f.displayName,
+            avatar: f.avatar,
+          })),
+      );
+    }
+    if (sort === "followed-first") {
+      list.sort((a, b) => {
+        const fa = followedLogins.has(a.broadcasterLogin.toLowerCase()) ? 1 : 0;
+        const fb = followedLogins.has(b.broadcasterLogin.toLowerCase()) ? 1 : 0;
+        return fb - fa || b.viewers - a.viewers;
+      });
+    } else {
+      list.sort((a, b) => b.viewers - a.viewers);
+    }
+    return list;
+  }, [items, sort, followed, gameLabel]);
   if (!name) return null;
   if (loading && items.length === 0) return <Spinner label="Loading streams…" />;
-  if (error) return <ErrorBox message={error} onRetry={() => load(decodeURIComponent(name), null, true)} />;
+  if (error) return <ErrorBox message={error} onRetry={() => load(decodedName, null, true)} />;
   return (
     <div className="p-6">
       <div className="mb-5 flex items-center gap-4">
@@ -83,14 +148,22 @@ export default function GamePage() {
           />
         )}
         <div>
-          <h2 className="text-xl font-bold">{meta?.name ?? decodeURIComponent(name)}</h2>
+          <h2 className="text-xl font-bold">{gameLabel}</h2>
           {meta?.viewers != null && (
             <div className="text-sm text-[var(--text-dim)]">{meta.viewers.toLocaleString()} viewers</div>
           )}
         </div>
+        <div className="ml-auto shrink-0">
+          <SortMenu
+            value={sort}
+            options={SORT_OPTIONS}
+            onChange={(key) => void updateSettings({ categorySort: key })}
+            title="Sort streams"
+          />
+        </div>
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {items.map((s) => (
+        {sorted.map((s) => (
           <StreamCard
             key={s.id}
             login={s.broadcasterLogin}
@@ -121,7 +194,7 @@ export default function GamePage() {
           )}
           {cursor && (!/integrity/i.test(pageError) || loggedIn) && (
             <button
-              onClick={() => load(decodeURIComponent(name), cursor, false)}
+              onClick={() => load(decodedName, cursor, false)}
               className="rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--accent-hover)]"
             >
               Retry

@@ -9,7 +9,6 @@ import FollowingPage from "./pages/FollowingPage";
 import BrowsePage from "./pages/BrowsePage";
 import SearchPage from "./pages/SearchPage";
 import ChannelPage from "./pages/ChannelPage";
-import ClipRedirect from "./pages/ClipRedirect";
 import GamePage from "./pages/GamePage";
 import SettingsPage from "./pages/SettingsPage";
 import LoginPage from "./pages/LoginPage";
@@ -78,7 +77,6 @@ export default function App() {
               <Route path="/browse" element={<BrowsePage />} />
               <Route path="/search" element={<SearchPage />} />
               <Route path="/channel/:login" element={<ChannelPage />} />
-              <Route path="/clip/:slug" element={<ClipRedirect />} />
               <Route path="/game/:name" element={<GamePage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/login" element={<LoginPage />} />

@@ -11,12 +11,12 @@ client, not the website in a window.
 ## What it offers
 
 - **Native video:** play, pause, volume, mute, fullscreen and theatre mode.
-- **VODs and clips:** seek bar, 10 second skips, and a tab under each channel bio.
+- **VODs:** seek bar, 10 second skips, and a list under each channel bio.
 - **Quality control:** pick source, 1080p60, 720p60 and more, with a default in Settings.
 - **Performance panel:** resolution, frame rate, display refresh rate, codec, bitrate, delay and dropped frames.
 - **Full chat:** Twitch, 7TV, BetterTTV and FrankerFaceZ emotes, badges, replies, an emote picker, chat density settings and clickable links.
 - **Raid notifications:** a banner shows the raid and the app moves to the raided channel.
-- **Browsing:** Home, Following, Browse, search, and channel pages with bio, schedule, team, VODs and clips. Offline channels still show their page and chat.
+- **Browsing:** Home, Following, Browse, search, and channel pages with bio, schedule, team and VODs. Offline channels still show their page and chat. Clip links open in your browser.
 - **Simple sign in:** Twitch device code login. No password touches the app, and you stay logged in across restarts.
 - **Ad free viewing:** No ads on any channel regardless of subscription status.
 
@@ -34,7 +34,7 @@ frontend with a Rust backend.
   [FrankerFaceZ](https://www.frankerfacez.com).
 - **Twitch data:** sign in and token refresh use
   [OAuth device code flow](https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/#device-code-grant-flow).
-  Follows, VODs, clips and badges use the
+  Follows, VODs and badges use the
   [Twitch Helix API](https://dev.twitch.tv/docs/api/). Browsing and raid events
   use Twitch's web services.
 - **Backend only:** all network calls are in Rust. The web view talks to it over

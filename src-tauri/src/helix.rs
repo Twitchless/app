@@ -497,6 +497,80 @@ pub async fn streams(limit: i64, cursor: Option<&str>) -> AppResult<Value> {
     let next = json["pagination"]["cursor"].as_str().map(|c| json!(c));
     Ok(json!({ "items": items, "cursor": next }))
 }
+pub async fn top_games(limit: i64, cursor: Option<&str>) -> AppResult<Value> {
+    let first = limit.clamp(1, 100).to_string();
+    let mut q: Vec<(&str, &str)> = vec![("first", first.as_str())];
+    if let Some(c) = cursor {
+        if !c.is_empty() {
+            q.push(("after", c));
+        }
+    }
+    let json = get_auth("games/top", &q).await?;
+    let raw: Vec<Value> = json["data"].as_array().cloned().unwrap_or_default();
+    let names: Vec<String> = raw
+        .iter()
+        .filter_map(|g| g["name"].as_str().map(|s| s.to_string()))
+        .collect();
+    let mut viewers = top_viewer_map().await;
+    let missing: Vec<String> = names
+        .iter()
+        .filter(|n| !viewers.contains_key(*n))
+        .cloned()
+        .collect();
+    if !missing.is_empty() {
+        if let Some(extra) = enrich(super::gql::game_viewer_counts(&missing)).await {
+            if let Some(obj) = extra.as_object() {
+                for (k, v) in obj {
+                    if let Some(count) = v.as_i64() {
+                        viewers.insert(k.clone(), count);
+                    }
+                }
+            }
+        }
+    }
+    let items: Vec<Value> = raw
+        .iter()
+        .map(|g| {
+            let name = g["name"].as_str().unwrap_or_default();
+            json!({
+                "id": g["id"],
+                "name": g["name"],
+                "viewers": viewers.get(name).map(|v| json!(v)).unwrap_or(Value::Null),
+                "boxArt": box_art(&g["box_art_url"]),
+            })
+        })
+        .collect();
+    let next = json["pagination"]["cursor"].as_str().map(|c| json!(c));
+    Ok(json!({ "items": items, "cursor": next }))
+}
+async fn top_viewer_map() -> std::collections::HashMap<String, i64> {
+    static CACHE: once_cell::sync::Lazy<
+        std::sync::Mutex<Option<(std::time::Instant, std::collections::HashMap<String, i64>)>>,
+    > = once_cell::sync::Lazy::new(|| std::sync::Mutex::new(None));
+    if let Ok(guard) = CACHE.lock() {
+        if let Some((at, map)) = guard.as_ref() {
+            if at.elapsed() < std::time::Duration::from_secs(30) {
+                return map.clone();
+            }
+        }
+    }
+    let mut map = std::collections::HashMap::new();
+    if let Ok(page) = super::gql::top_games(100, None).await {
+        if let Some(items) = page["items"].as_array() {
+            for g in items {
+                if let (Some(name), Some(count)) = (g["name"].as_str(), g["viewers"].as_i64()) {
+                    map.insert(name.to_string(), count);
+                }
+            }
+        }
+    }
+    if !map.is_empty() {
+        if let Ok(mut guard) = CACHE.lock() {
+            *guard = Some((std::time::Instant::now(), map.clone()));
+        }
+    }
+    map
+}
 pub async fn game_streams(game: &str, limit: i64, cursor: Option<&str>) -> AppResult<Value> {
     let meta_json = get_auth("games", &[("name", game)]).await?;
     let gid = meta_json["data"][0]["id"]

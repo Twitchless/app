@@ -3,7 +3,6 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Users } from "lucide-react";
 import PlayerView from "../components/player/PlayerView";
 import ChatPanel from "../components/chat/ChatPanel";
-import StreamCard from "../components/common/StreamCard";
 import { Spinner, ErrorBox } from "../components/common/Spinner";
 import { ipc } from "../ipc";
 import { useAuth } from "../store/auth";
@@ -11,7 +10,7 @@ import { useSettings } from "../store/settings";
 import { usePlayer } from "../store/player";
 import { useChat } from "../store/chat";
 import { useRaids } from "../store/raids";
-import type { ChannelDetail, Clip, Video } from "../types";
+import type { ChannelDetail, Video } from "../types";
 function fmt(n: number): string {
   if (n >= 1_000_000) return (n / 1_000_000).toFixed(1).replace(/\.0$/, "") + "M";
   if (n >= 1_000) return (n / 1_000).toFixed(1).replace(/\.0$/, "") + "K";
@@ -33,25 +32,18 @@ export default function ChannelPage() {
   const { login } = useParams<{ login: string }>();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const clipParam = searchParams.get("clip");
   const vodParam = searchParams.get("vod");
   const session = useAuth((s) => s.session);
   const settings = useSettings((s) => s.settings);
   const updateSettings = useSettings((s) => s.update);
   const [channel, setChannel] = useState<ChannelDetail | null>(null);
   const [videos, setVideos] = useState<Video[]>([]);
-  const [clips, setClips] = useState<Clip[]>([]);
   const [vod, setVod] = useState<Video | null>(null);
-  const [clip, setClip] = useState<Clip | null>(null);
-  const [clipResolving, setClipResolving] = useState(!!clipParam);
   const [mediaError, setMediaError] = useState<string | null>(null);
   const loadSeq = useRef(0);
   const [vodResolving, setVodResolving] = useState(!!vodParam);
-  const [mediaTab, setMediaTab] = useState<"vods" | "clips">("vods");
   const videosRef = useRef<Video[]>(videos);
-  const clipsRef = useRef<Clip[]>(clips);
   videosRef.current = videos;
-  clipsRef.current = clips;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const savedChatWidth = useSettings((s) => s.settings.chatWidth);
@@ -70,17 +62,16 @@ export default function ChannelPage() {
       if (seq !== loadSeq.current) return;
       setChannel(c);
       setLoading(false);
-      void Promise.allSettled([
-        ipc.fetchVideos(login, 15, null, c.id),
-        ipc.fetchClips(login, 15, c.id),
-      ]).then(([videos, clips]) => {
-        if (seq !== loadSeq.current) return;
-        if (videos.status === "fulfilled") setVideos(videos.value.items);
-        if (clips.status === "fulfilled") setClips(clips.value.items);
-        if (videos.status === "rejected" && clips.status === "rejected") {
-          setMediaError("Couldn't load this channel's VODs and clips.");
-        }
-      });
+      void ipc
+        .fetchVideos(login, 15, null, c.id)
+        .then((v) => {
+          if (seq !== loadSeq.current) return;
+          setVideos(v.items);
+        })
+        .catch(() => {
+          if (seq !== loadSeq.current) return;
+          setMediaError("Couldn't load this channel's VODs.");
+        });
     } catch (e) {
       if (seq !== loadSeq.current) return;
       setError(String(e));
@@ -90,8 +81,6 @@ export default function ChannelPage() {
   useEffect(() => {
     if (login) {
       setVod(null);
-      setClip(null);
-      setClips([]);
       setVideos([]);
       load(login);
     }
@@ -104,7 +93,7 @@ export default function ChannelPage() {
   }, [channel?.login]);
   const livePlayerChannel = usePlayer((s) => s.channel);
   const raidWatchId =
-    channel?.id && channel.live && !vodParam && !clipParam && livePlayerChannel === channel.login
+    channel?.id && channel.live && !vodParam && livePlayerChannel === channel.login
       ? channel.id
       : null;
   useEffect(() => {
@@ -116,7 +105,7 @@ export default function ChannelPage() {
   useEffect(() => {
     const target = raid?.target?.login;
     if (!raid || raid.status !== "going" || !target) return;
-    if (vodParam || clipParam) return;
+    if (vodParam) return;
     if (raidedTo.current === target) return;
     raidedTo.current = target;
     const timer = setTimeout(() => {
@@ -124,62 +113,23 @@ export default function ChannelPage() {
       navigate(`/channel/${target}`);
     }, 2600);
     return () => clearTimeout(timer);
-  }, [raid?.status, raid?.target?.login, login, navigate, vodParam, clipParam]);
+  }, [raid?.status, raid?.target?.login, login, navigate, vodParam]);
   const backToLiveUrl = () => {
-    if (clipParam || vodParam) navigate(`/channel/${login}`, { replace: true });
+    if (vodParam) navigate(`/channel/${login}`, { replace: true });
   };
   const onPlayRequested = () => {
     if (!channel) return;
-    const hadParams = !!clipParam || !!vodParam;
+    const hadParams = !!vodParam;
     backToLiveUrl();
     if (!hadParams) void usePlayer.getState().play(channel.login, settings.defaultQuality);
   };
   const onPlayVod = (v: Video) => {
     navigate(`/channel/${login}?vod=${v.id}`, { replace: true });
   };
-  const onPlayClip = (c: Clip) => {
-    navigate(`/channel/${login}?clip=${c.slug}`, { replace: true });
-  };
   const onBackToLive = () => {
     backToLiveUrl();
     if (!channel?.live) void usePlayer.getState().stop();
   };
-  useEffect(() => {
-    if (!clipParam) {
-      setClip(null);
-      setClipResolving(false);
-      return;
-    }
-    if (usePlayer.getState().clipSlug === clipParam) {
-      setClipResolving(false);
-      return;
-    }
-    let cancelled = false;
-    setClipResolving(true);
-    void (async () => {
-      try {
-        const local = clipsRef.current.find((c) => c.slug === clipParam) ?? null;
-        const c = local ?? (await ipc.fetchClip(clipParam));
-        if (cancelled) return;
-        if (c.broadcasterLogin && login && c.broadcasterLogin.toLowerCase() !== login.toLowerCase()) {
-          navigate(`/channel/${c.broadcasterLogin}?clip=${clipParam}`, { replace: true });
-          return;
-        }
-        setVod(null);
-        setClip(c);
-        setMediaTab("clips");
-        void updateSettings({ chatCollapsed: true });
-        void usePlayer.getState().playClip(c.slug);
-      } catch (e) {
-        console.error("clip not found", e);
-      } finally {
-        if (!cancelled) setClipResolving(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [clipParam, login]);
   useEffect(() => {
     if (!vodParam) {
       setVod(null);
@@ -197,9 +147,7 @@ export default function ChannelPage() {
         const local = videosRef.current.find((v) => v.id === vodParam) ?? null;
         const v = local ?? (await ipc.fetchVideo(vodParam));
         if (cancelled) return;
-        setClip(null);
         setVod(v);
-        setMediaTab("vods");
         void updateSettings({ chatCollapsed: true });
         void usePlayer.getState().playVod(v.id);
       } catch (e) {
@@ -248,22 +196,22 @@ export default function ChannelPage() {
     if (!chatWidthTouched.current) setChatWidth(savedChatWidth);
   }, [savedChatWidth]);
   if (!login) return null;
-  if (loading || clipResolving || vodResolving) return <Spinner label={`Loading ${login}…`} />;
+  if (loading || vodResolving) return <Spinner label={`Loading ${login}…`} />;
   if (error || !channel) return <ErrorBox message={error ?? "Unknown error"} onRetry={() => load(login)} />;
   return (
     <div className="flex h-full min-h-0">
       <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
-        {(channel.live || vod || clip) && (
+        {(channel.live || vod) && (
           <PlayerView
             login={channel.login}
             live={!!channel.live}
             title={channel.displayName}
             streamTitle={channel.stream?.title ?? channel.description ?? ""}
-            game={channel.stream?.game ?? clip?.game ?? null}
+            game={channel.stream?.game ?? null}
             viewers={channel.stream?.viewers ?? null}
             startedAt={channel.stream?.startedAt ?? null}
             vod={vod}
-            clip={clip}
+            clip={null}
             onPlayRequested={onPlayRequested}
             onBackToLive={onBackToLive}
           />
@@ -307,84 +255,34 @@ export default function ChannelPage() {
             )}
           </div>
         </div>
-        {(videos.length > 0 || clips.length > 0 || mediaError) && (
+        {(videos.length > 0 || mediaError) && (
           <div className="border-b border-[var(--border)] p-4">
-            <div className="mb-3 flex items-center gap-2">
-              <button
-                onClick={() => setMediaTab("vods")}
-                className={`rounded px-3 py-1.5 text-sm font-semibold ${                  mediaTab === "vods"
-                    ? "bg-[var(--accent)] text-white"
-                    : "text-[var(--text-dim)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"}`}
-              >
-                VODs
-              </button>
-              <button
-                onClick={() => setMediaTab("clips")}
-                className={`rounded px-3 py-1.5 text-sm font-semibold ${                  mediaTab === "clips"
-                    ? "bg-[var(--accent)] text-white"
-                    : "text-[var(--text-dim)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"}`}
-              >
-                Clips
-              </button>
-            </div>
-            {mediaTab === "vods" ? (
-              videos.length === 0 ? (
-                <div className="py-6 text-center text-xs text-[var(--text-dim)]">{mediaError ?? "No VODs available"}</div>
-              ) : (
-                <div className="grid grid-cols-3 gap-4">
-                  {videos.map((v) => (
-                    <div
-                      key={v.id}
-                      className={`group cursor-pointer ${vod?.id === v.id ? "ring-2 ring-[var(--accent)] rounded-lg" : ""}`}
-                      onClick={() => onPlayVod(v)}
-                      title={`Play VOD: ${v.title}`}
-                    >
-                      <div className="relative overflow-hidden rounded-lg">
-                        {v.preview && (
-                          <img src={v.preview} className="aspect-video w-full object-cover" loading="lazy" alt="" />
-                        )}
-                        <span className="absolute bottom-1 right-1 rounded bg-black/70 px-1 text-xs text-white">
-                          {fmtLen(v.length)}
-                        </span>
-                        <div className="absolute inset-0 hidden items-center justify-center bg-black/30 group-hover:flex">
-                          <span className="rounded bg-[var(--accent)] px-2 py-1 text-xs font-semibold text-white">Play VOD</span>
-                        </div>
-                      </div>
-                      <div className="mt-1 truncate text-sm font-semibold" title={v.title}>{v.title}</div>
-                      <div className="text-xs text-[var(--text-dim)]">
-                        {v.views.toLocaleString()} views · {timeAgo(v.createdAt)}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )
-            ) : clips.length === 0 ? (
-              <div className="py-6 text-center text-xs text-[var(--text-dim)]">{mediaError ?? "No clips available"}</div>
+            <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-[var(--text-dim)]">VODs</h3>
+            {videos.length === 0 ? (
+              <div className="py-6 text-center text-xs text-[var(--text-dim)]">{mediaError ?? "No VODs available"}</div>
             ) : (
               <div className="grid grid-cols-3 gap-4">
-                {clips.map((c) => (
+                {videos.map((v) => (
                   <div
-                    key={c.id}
-                    className={`group cursor-pointer ${clip?.slug === c.slug ? "ring-2 ring-[var(--accent)] rounded-lg" : ""}`}
-                    onClick={() => onPlayClip(c)}
-                    title={`Play clip: ${c.title}`}
+                    key={v.id}
+                    className={`group cursor-pointer ${vod?.id === v.id ? "ring-2 ring-[var(--accent)] rounded-lg" : ""}`}
+                    onClick={() => onPlayVod(v)}
+                    title={`Play VOD: ${v.title}`}
                   >
                     <div className="relative overflow-hidden rounded-lg">
-                      {c.preview && (
-                        <img src={c.preview} className="aspect-video w-full object-cover" loading="lazy" alt="" />
+                      {v.preview && (
+                        <img src={v.preview} className="aspect-video w-full object-cover" loading="lazy" alt="" />
                       )}
                       <span className="absolute bottom-1 right-1 rounded bg-black/70 px-1 text-xs text-white">
-                        {fmtLen(c.length)}
+                        {fmtLen(v.length)}
                       </span>
                       <div className="absolute inset-0 hidden items-center justify-center bg-black/30 group-hover:flex">
-                        <span className="rounded bg-[var(--accent)] px-2 py-1 text-xs font-semibold text-white">Play clip</span>
+                        <span className="rounded bg-[var(--accent)] px-2 py-1 text-xs font-semibold text-white">Play VOD</span>
                       </div>
                     </div>
-                    <div className="mt-1 truncate text-sm font-semibold" title={c.title}>{c.title}</div>
-                    <div className="truncate text-xs text-[var(--text-dim)]">
-                      {c.views.toLocaleString()} views
-                      {c.curator ? ` · clipped by ${c.curator}` : ""}
-                      {c.createdAt ? ` · ${timeAgo(c.createdAt)}` : ""}
+                    <div className="mt-1 truncate text-sm font-semibold" title={v.title}>{v.title}</div>
+                    <div className="text-xs text-[var(--text-dim)]">
+                      {v.views.toLocaleString()} views · {timeAgo(v.createdAt)}
                     </div>
                   </div>
                 ))}

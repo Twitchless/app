@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowUpDown, Check, ChevronDown } from "lucide-react";
+import SortMenu from "../components/common/SortMenu";
 import StreamCard from "../components/common/StreamCard";
 import { Spinner, ErrorBox } from "../components/common/Spinner";
-import { ipc } from "../ipc";
+import { loadFollowedChannels } from "../lib/followed";
 import { useAuth } from "../store/auth";
 import { useSettings } from "../store/settings";
 import type { FollowedChannel, FollowingSort } from "../types";
@@ -35,64 +35,6 @@ export function sortChannels(items: FollowedChannel[], key: FollowingSort): Foll
     return dir * x.localeCompare(y);
   });
 }
-function SortMenu({ value, onChange }: { value: FollowingSort; onChange: (key: FollowingSort) => void }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
-  const current = SORT_OPTIONS.find((o) => o.key === value) ?? SORT_OPTIONS[0];
-  return (
-    <div className="relative" ref={ref}>
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        title="Sort channels"
-        className="flex items-center gap-1.5 rounded-md border border-[var(--border)] px-2 py-1 text-xs font-normal normal-case tracking-normal text-[var(--text-dim)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
-      >
-        <ArrowUpDown size={12} />
-        {current.label}
-        <ChevronDown size={12} className={`transition-transform ${open ? "rotate-180" : ""}`} />
-      </button>
-      {open && (
-        <div
-          role="menu"
-          className="absolute right-0 z-20 mt-1 w-56 overflow-hidden rounded-md border border-[var(--border)] bg-[var(--bg-elev)] py-1 shadow-lg"
-        >
-          {SORT_OPTIONS.map((o) => (
-            <button
-              key={o.key}
-              role="menuitemradio"
-              aria-checked={o.key === value}
-              onClick={() => {
-                onChange(o.key);
-                setOpen(false);
-              }}
-              className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-hover)] ${                o.key === value ? "font-semibold text-[var(--accent)]" : ""}`}
-            >
-              <Check size={12} className={o.key === value ? "" : "opacity-0"} />
-              {o.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
 export default function FollowingPage() {
   const navigate = useNavigate();
   const session = useAuth((s) => s.session);
@@ -105,32 +47,7 @@ export default function FollowingPage() {
   useEffect(() => {
     (async () => {
       try {
-        const favs = settings.localFollows ?? [];
-        const twitchRes = session?.loggedIn
-          ? await ipc.fetchFollowed(null, 100).catch(() => ({ items: [] as FollowedChannel[] }))
-          : { items: [] as FollowedChannel[] };
-        const merged: FollowedChannel[] = [...twitchRes.items];
-        const have = new Set(merged.map((m) => m.login.toLowerCase()));
-        const missing = favs.filter((l) => !have.has(l.toLowerCase()));
-        if (missing.length > 0) {
-          const infos = await Promise.all(
-            missing.map((l) =>
-              ipc
-                .fetchChannel(l)
-                .then((c) => ({
-                  id: c.id,
-                  login: c.login,
-                  displayName: c.displayName,
-                  avatar: c.avatar,
-                  followedAt: null,
-                  live: !!c.live,
-                  stream: c.stream ?? null,
-                }))
-                .catch(() => null),
-            ),
-          );
-          merged.push(...(infos.filter(Boolean) as FollowedChannel[]));
-        }
+        const merged = await loadFollowedChannels(Boolean(session?.loggedIn), settings.localFollows ?? []);
         setItems(merged);
       } catch (e) {
         setError(String(e));
@@ -148,7 +65,7 @@ export default function FollowingPage() {
       <section>
         <div className="mb-3 flex items-center justify-between gap-3">
           <h3 className="text-sm font-semibold uppercase tracking-wide text-[var(--text-dim)]">Live now</h3>
-          <SortMenu value={sort} onChange={(key) => void updateSettings({ followingSort: key })} />
+          <SortMenu value={sort} options={SORT_OPTIONS} onChange={(key) => void updateSettings({ followingSort: key })} title="Sort channels" />
         </div>
         {live.length === 0 ? (
           <div className="text-sm text-[var(--text-dim)]">Nobody is live right now.</div>

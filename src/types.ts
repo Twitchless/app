@@ -184,10 +184,12 @@ export interface Settings {
   chatProfanityFilter: boolean;
   chatWidth: number;
   followingSort: FollowingSort;
+  categorySort: CategorySort;
 }
 export type ChatFontSize = "sm" | "md" | "lg";
 export type ChatModerationStyle = "none" | "hide" | "dim" | "strike";
 export type FollowingSort = "viewers-desc" | "viewers-asc" | "followed-desc" | "followed-asc";
+export type CategorySort = "viewers-desc" | "followed-first";
 export interface QualityInfo {
   name: string;
   label: string;

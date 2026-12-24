@@ -103,6 +103,13 @@ input, textarea { user-select: text; }
   background: rgba(0, 255, 136, 0.06);
 }
 
+.reply-highlight {
+  background: rgba(235, 4, 0, 0.22);
+  border-left: 2px solid var(--live);
+  border-radius: 4px;
+  padding-left: 6px;
+}
+
 .deleted-line {
   opacity: 0.45;
   font-style: italic;

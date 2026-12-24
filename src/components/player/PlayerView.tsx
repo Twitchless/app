@@ -293,7 +293,7 @@ export default function PlayerView({
               <>
                 <div className="text-3xl opacity-40">😴</div>
                 <div className="text-sm font-semibold text-white/80">{title} is offline</div>
-                <div className="text-xs text-white/50">Pick a VOD or clip below to watch, or come back later.</div>
+                <div className="text-xs text-white/50">Pick a VOD below to watch, or come back later.</div>
               </>
             )}
           </button>
